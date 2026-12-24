@@ -362,6 +362,8 @@ class ElmBle {
     this.buffer = "";
     this.pending = null;
     this.log = [];
+    this.fast = false;
+    this.quiet = false;
   }
 
   async connect(showAll = false) {
@@ -406,7 +408,7 @@ class ElmBle {
 
   async command(cmd, timeoutMs = 4000) {
     if (!this.writeChar) throw new Error("Adapter is not connected.");
-    await new Promise((resolve) => setTimeout(resolve, 120));
+    await new Promise((resolve) => setTimeout(resolve, this.fast ? 15 : 120));
     this.buffer = "";
     const payload = new TextEncoder().encode(`${cmd}\r`);
     const reply = new Promise((resolve, reject) => {
@@ -429,8 +431,8 @@ class ElmBle {
       await this.writeChar.writeValue(payload.slice(i, i + 20));
     }
     const text = await reply;
-    this.log.push({ cmd, reply: text.replace(/\r/g, "\\r") });
-    await new Promise((resolve) => setTimeout(resolve, 80));
+    if (!this.quiet) this.log.push({ cmd, reply: text.replace(/\r/g, "\\r") });
+    await new Promise((resolve) => setTimeout(resolve, this.fast ? 10 : 80));
     this.buffer = "";
     return text;
   }
@@ -768,4 +770,169 @@ function demoScan(vehicleId) {
   };
 }
 
-window.ObdCollector = { VEHICLES, ElmBle, fullScan, demoScan, parseElmPayload, extractVin, parseSupported };
+const LIVE_PIDS = [0x0d, 0x0c, 0x11, 0x49, 0x04];
+
+async function readLivePid(elm, pid) {
+  const raw = await elm.command(`01${hexPid(pid)}`, 1800);
+  const parsed = parseElmPayload(raw);
+  if (parsed.error) return null;
+  const readings = [];
+  for (const entry of ecuEntries(parsed)) {
+    const bytes = stripModePid(entry.bytes, 1, pid);
+    if (!bytes.length) continue;
+    const decoded = decodePid(pid, bytes);
+    decoded.ecu = entry.ecu;
+    readings.push(decoded);
+  }
+  if (!readings.length) return null;
+  return readings.find((item) => item.ecu === "7E8" || item.ecu === "18DAF110") || readings[0];
+}
+
+function driveState(speedKmh, accelMs2, pedalPct, throttlePct) {
+  if (speedKmh < 1.5) return "stopped";
+  if (accelMs2 <= -1) return "braking";
+  if (accelMs2 >= 0.8 || (pedalPct ?? throttlePct ?? 0) >= 25 && accelMs2 > 0.3) return "accelerating";
+  return "cruising";
+}
+
+async function liveMonitor(elm, vehicleId, onSample, shouldStop) {
+  const vehicle = VEHICLES[vehicleId];
+  const started = new Date().toISOString();
+  const samples = [];
+  let previous = null;
+  let peakAccel = 0;
+  let peakBrake = 0;
+  let cycle = 0;
+  elm.fast = true;
+  elm.quiet = true;
+  try {
+    while (!shouldStop()) {
+      const at = Date.now();
+      const values = {};
+      for (const pid of LIVE_PIDS) {
+        if (shouldStop()) break;
+        try {
+          const reading = await readLivePid(elm, pid);
+          if (reading && typeof reading.value === "number") values[pid] = reading.value;
+        } catch {
+          /* keep the rest of the cycle */
+        }
+      }
+      if (cycle % 8 === 0) {
+        for (const pid of [0x05, 0x42]) {
+          try {
+            const reading = await readLivePid(elm, pid);
+            if (reading && typeof reading.value === "number") values[pid] = reading.value;
+          } catch {
+            /* optional */
+          }
+        }
+      }
+      const speedKmh = values[0x0d];
+      let accelMs2 = null;
+      if (typeof speedKmh === "number" && previous && typeof previous.speedKmh === "number") {
+        const dt = (at - previous.at) / 1000;
+        if (dt > 0.2) {
+          accelMs2 = round(((speedKmh - previous.speedKmh) / 3.6) / dt, 2);
+          if (accelMs2 > peakAccel) peakAccel = accelMs2;
+          if (accelMs2 < peakBrake) peakBrake = accelMs2;
+        }
+      }
+      const sample = {
+        t: new Date(at).toISOString(),
+        elapsedMs: at - Date.parse(started),
+        speedKmh: speedKmh ?? null,
+        speedMph: typeof speedKmh === "number" ? round(speedKmh / 1.609344, 1) : null,
+        rpm: values[0x0c] ?? null,
+        throttlePct: values[0x11] ?? null,
+        pedalPct: values[0x49] ?? null,
+        loadPct: values[0x04] ?? null,
+        coolantC: values[0x05] ?? previous?.coolantC ?? null,
+        voltage: values[0x42] ?? previous?.voltage ?? null,
+        accelMs2,
+        state: typeof speedKmh === "number" ? driveState(speedKmh, accelMs2 ?? 0, values[0x49], values[0x11]) : "waiting",
+      };
+      samples.push(sample);
+      previous = { at, speedKmh, coolantC: sample.coolantC, voltage: sample.voltage };
+      onSample?.(sample, {
+        samples: samples.length,
+        peakAccel,
+        peakBrake,
+        elapsedMs: sample.elapsedMs,
+      });
+      cycle += 1;
+    }
+  } finally {
+    elm.fast = false;
+    elm.quiet = false;
+  }
+  return {
+    collectedAt: started,
+    finishedAt: new Date().toISOString(),
+    source: "vLinker MC+",
+    kind: "drive-log",
+    vehicle,
+    adapter: { name: elm.device?.name || "vLinker MC+" },
+    note: "Braking is inferred from falling speed. This car does not publish a standard brake-pedal PID.",
+    summary: {
+      samples: samples.length,
+      peakAccelMs2: peakAccel,
+      peakBrakeMs2: peakBrake,
+      maxSpeedKmh: samples.reduce((max, sample) => Math.max(max, sample.speedKmh || 0), 0),
+      maxRpm: samples.reduce((max, sample) => Math.max(max, sample.rpm || 0), 0),
+    },
+    samples,
+  };
+}
+
+function demoDriveLog(vehicleId) {
+  const vehicle = VEHICLES[vehicleId];
+  const started = Date.now() - 12000;
+  const samples = [];
+  let peakAccel = 0;
+  let peakBrake = 0;
+  let previous = null;
+  for (let i = 0; i < 24; i += 1) {
+    const at = started + i * 500;
+    const speedKmh = i < 8 ? i * 6 : i < 16 ? 48 : Math.max(0, 48 - (i - 15) * 6);
+    let accelMs2 = null;
+    if (previous) accelMs2 = round(((speedKmh - previous) / 3.6) / 0.5, 2);
+    if (accelMs2 > peakAccel) peakAccel = accelMs2 || 0;
+    if (accelMs2 < peakBrake) peakBrake = accelMs2 || 0;
+    const pedalPct = i < 8 ? 35 : i < 16 ? 12 : 0;
+    samples.push({
+      t: new Date(at).toISOString(),
+      elapsedMs: i * 500,
+      speedKmh,
+      speedMph: round(speedKmh / 1.609344, 1),
+      rpm: speedKmh === 0 ? 800 : 1200 + speedKmh * 25,
+      throttlePct: pedalPct + 4,
+      pedalPct,
+      loadPct: i < 8 ? 55 : 22,
+      coolantC: 78,
+      voltage: 14.1,
+      accelMs2,
+      state: driveState(speedKmh, accelMs2 ?? 0, pedalPct, pedalPct + 4),
+    });
+    previous = speedKmh;
+  }
+  return {
+    collectedAt: new Date(started).toISOString(),
+    finishedAt: new Date().toISOString(),
+    source: "demo",
+    kind: "drive-log",
+    vehicle,
+    adapter: { name: "demo" },
+    note: "Demo drive log. This is sample data, not from the car.",
+    summary: {
+      samples: samples.length,
+      peakAccelMs2: peakAccel,
+      peakBrakeMs2: peakBrake,
+      maxSpeedKmh: 48,
+      maxRpm: 2400,
+    },
+    samples,
+  };
+}
+
+window.ObdCollector = { VEHICLES, ElmBle, fullScan, demoScan, liveMonitor, demoDriveLog, parseElmPayload, extractVin, parseSupported };

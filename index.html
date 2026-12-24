@@ -6,14 +6,14 @@
   <meta name="theme-color" content="#1b2430">
   <meta name="robots" content="noindex, nofollow">
   <title>OBD-II collector</title>
-  <link rel="stylesheet" href="css/style.css?v=4">
+  <link rel="stylesheet" href="css/style.css?v=5">
 </head>
 <body>
   <main>
     <header>
       <p class="eyebrow">vLinker MC+</p>
       <h1>OBD-II collector</h1>
-      <p class="lede">Connect the phone to the adapter, run a full scan, and save the file.</p>
+      <p class="lede">Connect the phone to the adapter, scan or log a drive, and save the file.</p>
     </header>
 
     <section class="panel">
@@ -28,18 +28,36 @@
         <li>Use Chrome on the Android phone. Keep Car Scanner closed.</li>
         <li>Tap Connect and choose <strong>vLinker MC-IOS</strong>.</li>
         <li>Leave the engine running. The full scan can take a minute.</li>
+        <li>For a drive log, a passenger starts monitoring. The driver keeps eyes on the road.</li>
       </ol>
 
       <div class="actions">
         <button id="connectBtn" type="button">Connect adapter</button>
         <button id="scanBtn" type="button" disabled>Run full scan</button>
+        <button id="monitorBtn" type="button" disabled>Start drive log</button>
+        <button id="stopBtn" type="button" class="secondary" disabled>Stop drive log</button>
         <button id="demoBtn" type="button" class="secondary">Demo scan</button>
+        <button id="demoDriveBtn" type="button" class="secondary">Demo drive log</button>
       </div>
       <p id="status" class="status">Ready.</p>
       <div id="progressWrap" hidden>
         <div class="progress"><span id="progressBar"></span></div>
         <p id="progressText" class="muted"></p>
       </div>
+    </section>
+
+    <section id="live" class="panel" hidden>
+      <h2>Drive log</h2>
+      <p id="liveState" class="live-state">Waiting</p>
+      <dl class="live-grid">
+        <div><dt>Speed</dt><dd id="liveSpeed">—</dd></div>
+        <div><dt>Acceleration</dt><dd id="liveAccel">—</dd></div>
+        <div><dt>RPM</dt><dd id="liveRpm">—</dd></div>
+        <div><dt>Pedal</dt><dd id="livePedal">—</dd></div>
+        <div><dt>Throttle</dt><dd id="liveThrottle">—</dd></div>
+        <div><dt>Load</dt><dd id="liveLoad">—</dd></div>
+      </dl>
+      <p id="liveMeta" class="muted">0 samples</p>
     </section>
 
     <section id="result" class="panel" hidden>
@@ -61,7 +79,7 @@
       </details>
     </section>
   </main>
-  <script src="js/obd.js?v=4"></script>
-  <script src="js/app.js?v=4"></script>
+  <script src="js/obd.js?v=5"></script>
+  <script src="js/app.js?v=5"></script>
 </body>
 </html>

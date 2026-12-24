@@ -11,6 +11,7 @@ https://jerilkuruvilawork.github.io/obd-scan-p4n8q2/
 1. Open the live URL in Chrome.
 2. Plug in the MC+, ignition on.
 3. Connect, choose `vLinker MC-IOS`, run a full scan, then save the JSON file.
+4. For acceleration and braking, a passenger taps **Start drive log**, then **Stop drive log**, then saves the file. Braking is inferred from falling speed.
 
 ## Local check
 
