@@ -47,6 +47,7 @@ function showScan(scan) {
     ["Adapter", scan.adapter.name],
     ["Voltage", scan.adapter.voltage ? `${scan.adapter.voltage} V` : "—"],
     ["Protocol", scan.adapter.protocol || "—"],
+    ["Engine computer", scan.adapter.engineComputer || "—"],
     ["MIL", scan.readiness?.mil ? "On" : "Off"],
     ["Fault codes", codes.length ? codes.join(", ") : "None"],
     ["Sensors", String(scan.pids.length)],
