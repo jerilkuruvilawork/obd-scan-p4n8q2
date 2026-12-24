@@ -155,51 +155,78 @@ function parseSupported(basePid, bytes) {
   return supported;
 }
 
+function replyLooksComplete(cmd, text) {
+  if (!text.includes(">")) return false;
+  const body = text.replace(/>/g, "").replace(/SEARCHING\.\.\./gi, "").trim();
+  if (!body) return false;
+  if (/NO DATA|STOPPED|UNABLE TO CONNECT|ERROR|CAN ERROR|\?/i.test(body)) return true;
+  if (/^AT/i.test(cmd)) return /[0-9A-Za-z]/.test(body);
+  const mode = parseInt(cmd.slice(0, 2), 16);
+  if (Number.isNaN(mode)) return body.length > 0;
+  const expect = (0x40 + mode).toString(16).toUpperCase();
+  return body.toUpperCase().includes(expect) || /^\d+\s*$/m.test(body) || /^\d+:/m.test(body);
+}
+
 function parseElmPayload(raw) {
-  const lines = raw
+  const lines = String(raw || "")
+    .replace(/\\r/g, "\n")
     .replace(/\r/g, "\n")
     .split("\n")
     .map((line) => line.trim())
-    .filter((line) => line && line !== ">" && !/^SEARCHING/i.test(line) && !/^AT/i.test(line));
+    .filter((line) => line && line !== ">" && !/^SEARCHING/i.test(line));
 
-  const frames = [];
-  for (const line of lines) {
-    if (/NO DATA|UNABLE|ERROR|STOPPED|CAN ERROR|\?/i.test(line)) {
-      return { error: line, bytes: [] };
-    }
-    const hex = line.replace(/[^0-9A-Fa-f]/g, "");
-    if (hex.length >= 2) frames.push(hex);
+  if (lines.some((line) => /NO DATA|UNABLE|STOPPED|CAN ERROR|\?/i.test(line)) && !lines.some((line) => /[0-9A-F]{2}/i.test(line))) {
+    return { error: lines.find((line) => /NO DATA|UNABLE|STOPPED|CAN ERROR|\?/i.test(line)), bytes: [], messages: {}, raw: lines };
   }
-  if (!frames.length) return { error: "No data", bytes: [] };
 
   const messages = {};
-  for (const hex of frames) {
+  let multiline = [];
+  const flushMultiline = () => {
+    if (!multiline.length) return;
+    const bytes = [];
+    multiline.forEach((part) => bytes.push(...bytesFromHex(part)));
+    const key = `multi-${Object.keys(messages).length}`;
+    messages[key] = { data: bytes };
+    multiline = [];
+  };
+
+  lines.forEach((line, index) => {
+    if (/^\d+$/i.test(line)) return;
+    const indexed = line.match(/^[0-9A-F]:\s*(.*)$/i);
+    if (indexed) {
+      multiline.push(indexed[1]);
+      if (index === lines.length - 1) flushMultiline();
+      return;
+    }
+    flushMultiline();
+    if (/NO DATA|UNABLE|STOPPED|CAN ERROR|\?/i.test(line)) return;
+    const hex = line.replace(/[^0-9A-Fa-f]/g, "");
+    if (hex.length < 2) return;
     let body = hex;
-    let ecu = "raw";
+    let ecu = `line-${index}`;
     if (/^(7E[0-9A-F]|18DAF1)/i.test(hex)) {
       const headerLen = hex.toUpperCase().startsWith("18DAF1") ? 8 : 3;
       ecu = hex.slice(0, headerLen).toUpperCase();
       body = hex.slice(headerLen);
     }
     const bytes = bytesFromHex(body);
-    if (!bytes.length) continue;
+    if (!bytes.length) return;
     const pci = bytes[0];
-    if (!messages[ecu]) messages[ecu] = { expected: 0, data: [] };
-    if ((pci & 0xf0) === 0x10) {
-      messages[ecu].expected = ((pci & 0x0f) << 8) + bytes[1];
-      messages[ecu].data = bytes.slice(2);
-    } else if ((pci & 0xf0) === 0x20) {
+    const headered = ecu.startsWith("7E") || ecu.startsWith("18DAF1");
+    if (headered && (pci & 0xf0) === 0x10) {
+      messages[ecu] = { data: bytes.slice(2) };
+    } else if (headered && (pci & 0xf0) === 0x20 && messages[ecu]) {
       messages[ecu].data.push(...bytes.slice(1));
-    } else if ((pci & 0xf0) === 0x00) {
-      messages[ecu].expected = pci;
-      messages[ecu].data = bytes.slice(1);
+    } else if (headered && (pci & 0xf0) === 0x00) {
+      messages[ecu] = { data: bytes.slice(1) };
     } else {
-      messages[ecu].data.push(...bytes);
+      messages[ecu] = { data: bytes };
     }
-  }
+  });
+  flushMultiline();
 
   const preferred = messages["7E8"] || messages["18DAF110"] || Object.values(messages)[0] || { data: [] };
-  return { bytes: preferred.data, messages, raw: lines };
+  return { bytes: preferred.data || [], messages, raw: lines };
 }
 
 function stripModePid(bytes, mode, pid) {
@@ -356,7 +383,7 @@ class ElmBle {
     this.notifyChar.addEventListener("characteristicvaluechanged", (event) => {
       const chunk = new TextDecoder().decode(event.target.value);
       this.buffer += chunk;
-      if (this.buffer.includes(">") && this.pending) {
+      if (this.pending && replyLooksComplete(this.pending.cmd, this.buffer)) {
         const done = this.pending;
         this.pending = null;
         const text = this.buffer;
@@ -377,16 +404,21 @@ class ElmBle {
     return this.device.name || "vLinker MC+";
   }
 
-  async command(cmd, timeoutMs = 2500) {
+  async command(cmd, timeoutMs = 4000) {
     if (!this.writeChar) throw new Error("Adapter is not connected.");
+    await new Promise((resolve) => setTimeout(resolve, 120));
     this.buffer = "";
     const payload = new TextEncoder().encode(`${cmd}\r`);
     const reply = new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
+        const text = this.buffer;
         this.pending = null;
-        reject(new Error(`Timeout waiting for ${cmd}`));
+        this.buffer = "";
+        if (text.trim()) resolve(text);
+        else reject(new Error(`Timeout waiting for ${cmd}`));
       }, timeoutMs);
       this.pending = {
+        cmd,
         resolve: (text) => {
           clearTimeout(timer);
           resolve(text);
@@ -398,7 +430,23 @@ class ElmBle {
     }
     const text = await reply;
     this.log.push({ cmd, reply: text.replace(/\r/g, "\\r") });
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    this.buffer = "";
     return text;
+  }
+
+  async commandMatched(cmd, timeoutMs = 4000, attempts = 3) {
+    let last = "";
+    for (let attempt = 0; attempt < attempts; attempt += 1) {
+      try {
+        last = await this.command(cmd, timeoutMs);
+      } catch {
+        last = "";
+      }
+      if (replyLooksComplete(cmd, last) && !/STOPPED/i.test(last)) return last;
+      await new Promise((resolve) => setTimeout(resolve, 300));
+    }
+    return last || "NO DATA\r>";
   }
 
   disconnect() {
@@ -424,7 +472,7 @@ async function findSerial(server) {
 }
 
 async function readPid(elm, mode, pid) {
-  const raw = await elm.command(`${mode.toString(16).padStart(2, "0")}${hexPid(pid)}`);
+  const raw = await elm.commandMatched(`${mode.toString(16).padStart(2, "0")}${hexPid(pid)}`);
   const parsed = parseElmPayload(raw);
   if (parsed.error) return { error: parsed.error, raw, parsed };
   const picked = pickEngineEntry(parsed, mode, pid);
@@ -434,10 +482,11 @@ async function readPid(elm, mode, pid) {
 async function discoverSupported(elm, onProgress) {
   let engineSeen = false;
   for (let attempt = 0; attempt < 12; attempt += 1) {
-    const raw = await elm.command("0100", 8000);
+    const raw = await elm.commandMatched("0100", 8000);
     const parsed = parseElmPayload(raw);
     const ecus = Object.keys(parsed.messages || {});
-    engineSeen = ecus.includes("7E8") || ecus.includes("18DAF110");
+    const bitmaps = Object.values(parsed.messages || {}).map((msg) => hexFromBytes(msg.data));
+    engineSeen = ecus.includes("7E8") || ecus.includes("18DAF110") || bitmaps.some((hex) => /FE3FA8/i.test(hex));
     if (engineSeen) break;
     onProgress?.(`Waiting for engine computer (${attempt + 1}/12)`, 10);
     await new Promise((resolve) => setTimeout(resolve, 2000));
@@ -464,7 +513,7 @@ async function discoverSupported(elm, onProgress) {
 
 async function safeCommand(elm, cmd, timeoutMs = 4000) {
   try {
-    return await elm.command(cmd, timeoutMs);
+    return await elm.commandMatched(cmd, timeoutMs);
   } catch (error) {
     return `ERROR ${error.message || error}`;
   }
@@ -629,7 +678,7 @@ async function fullScan(elm, vehicleId, onProgress) {
     const pid = supported[i];
     report(`Reading sensor ${hexPid(pid)}`, 45 + Math.round((i / Math.max(supported.length, 1)) * 30));
     try {
-      const raw = await elm.command(`01${hexPid(pid)}`, 4000);
+      const raw = await elm.commandMatched(`01${hexPid(pid)}`, 4000);
       const parsed = parseElmPayload(raw);
       const readings = decodePidFromParsed(parsed, pid);
       if (readings.length) {
@@ -672,7 +721,7 @@ async function fullScan(elm, vehicleId, onProgress) {
 }
 
 async function readAllDtcs(elm, mode) {
-  const raw = await elm.command(mode.toString(16).padStart(2, "0").toUpperCase());
+  const raw = await elm.commandMatched(mode.toString(16).padStart(2, "0").toUpperCase());
   const parsed = parseElmPayload(raw);
   const codes = new Set();
   const entries = ecuEntries(parsed);
