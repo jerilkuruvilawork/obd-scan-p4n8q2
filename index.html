@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#1b2430">
+  <meta name="robots" content="noindex, nofollow">
+  <title>OBD-II collector</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <main>
+    <header>
+      <p class="eyebrow">vLinker MC+</p>
+      <h1>OBD-II collector</h1>
+      <p class="lede">Connect the phone to the adapter, run a full scan, and save the file.</p>
+    </header>
+
+    <section class="panel">
+      <label for="vehicle">Car</label>
+      <select id="vehicle">
+        <option value="cx5">Mazda CX-5 · HF19 HFE</option>
+        <option value="jazz">Honda Jazz · GF58 OKV</option>
+      </select>
+
+      <ol class="steps">
+        <li>Plug the MC+ into the OBD port and turn the ignition on.</li>
+        <li>Use Chrome on the Android phone. Keep Car Scanner closed.</li>
+        <li>Tap Connect and choose <strong>vLinker MC-IOS</strong>.</li>
+      </ol>
+
+      <div class="actions">
+        <button id="connectBtn" type="button">Connect adapter</button>
+        <button id="scanBtn" type="button" disabled>Run full scan</button>
+        <button id="demoBtn" type="button" class="secondary">Demo scan</button>
+      </div>
+      <p id="status" class="status">Ready.</p>
+      <div id="progressWrap" hidden>
+        <div class="progress"><span id="progressBar"></span></div>
+        <p id="progressText" class="muted"></p>
+      </div>
+    </section>
+
+    <section id="result" class="panel" hidden>
+      <h2>Last scan</h2>
+      <dl id="summary" class="summary"></dl>
+      <div class="actions">
+        <button id="saveBtn" type="button">Save scan file</button>
+      </div>
+      <details>
+        <summary>Sensor values</summary>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>PID</th><th>Name</th><th>Value</th></tr>
+            </thead>
+            <tbody id="pidRows"></tbody>
+          </table>
+        </div>
+      </details>
+    </section>
+  </main>
+  <script src="js/obd.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
