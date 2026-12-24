@@ -28,23 +28,57 @@ const PID_INFO = {
   0x0f: { name: "Intake air temperature", unit: "°C", decode: (b) => b[0] - 40 },
   0x10: { name: "MAF air flow", unit: "g/s", decode: (b) => round((256 * b[0] + b[1]) / 100) },
   0x11: { name: "Throttle position", unit: "%", decode: (b) => round((100 / 255) * b[0]) },
+  0x12: { name: "Secondary air status", unit: "", decode: (b) => b[0] },
+  0x13: { name: "Oxygen sensors present", unit: "", decode: (b) => b[0] },
   0x1c: { name: "OBD standard", unit: "", decode: (b) => b[0] },
+  0x1e: { name: "Auxiliary input status", unit: "", decode: (b) => b[0] },
   0x1f: { name: "Run time since start", unit: "s", decode: (b) => 256 * b[0] + b[1] },
   0x21: { name: "Distance with MIL on", unit: "km", decode: (b) => 256 * b[0] + b[1] },
-  0x30: { name: "Warm-ups since codes cleared", unit: "", decode: (b) => b[0] },
-  0x41: { name: "Monitor status this drive cycle", unit: "" },
+  0x22: { name: "Fuel rail pressure relative", unit: "kPa", decode: (b) => round(0.079 * (256 * b[0] + b[1]), 3) },
+  0x23: { name: "Fuel rail gauge pressure", unit: "kPa", decode: (b) => 10 * (256 * b[0] + b[1]) },
+  0x2c: { name: "Commanded EGR", unit: "%", decode: (b) => round((100 / 255) * b[0]) },
+  0x2d: { name: "EGR error", unit: "%", decode: (b) => round((100 / 128) * b[0] - 100) },
+  0x2e: { name: "Commanded evaporative purge", unit: "%", decode: (b) => round((100 / 255) * b[0]) },
   0x2f: { name: "Fuel tank level", unit: "%", decode: (b) => round((100 / 255) * b[0]) },
+  0x30: { name: "Warm-ups since codes cleared", unit: "", decode: (b) => b[0] },
   0x31: { name: "Distance since codes cleared", unit: "km", decode: (b) => 256 * b[0] + b[1] },
+  0x32: { name: "Evap system vapour pressure", unit: "Pa", decode: (b) => signed16(b[0], b[1]) / 4 },
   0x33: { name: "Barometric pressure", unit: "kPa", decode: (b) => b[0] },
+  0x3c: { name: "Catalyst temp bank 1 sensor 1", unit: "°C", decode: (b) => round((256 * b[0] + b[1]) / 10 - 40) },
+  0x3d: { name: "Catalyst temp bank 2 sensor 1", unit: "°C", decode: (b) => round((256 * b[0] + b[1]) / 10 - 40) },
+  0x3e: { name: "Catalyst temp bank 1 sensor 2", unit: "°C", decode: (b) => round((256 * b[0] + b[1]) / 10 - 40) },
+  0x3f: { name: "Catalyst temp bank 2 sensor 2", unit: "°C", decode: (b) => round((256 * b[0] + b[1]) / 10 - 40) },
+  0x41: { name: "Monitor status this drive cycle", unit: "" },
   0x42: { name: "Control module voltage", unit: "V", decode: (b) => round((256 * b[0] + b[1]) / 1000, 3) },
   0x43: { name: "Absolute load", unit: "%", decode: (b) => round((100 / 255) * (256 * b[0] + b[1])) },
+  0x44: { name: "Commanded equivalence ratio", unit: "lambda", decode: (b) => round((2 / 65536) * (256 * b[0] + b[1]), 3) },
   0x45: { name: "Relative throttle position", unit: "%", decode: (b) => round((100 / 255) * b[0]) },
   0x46: { name: "Ambient air temperature", unit: "°C", decode: (b) => b[0] - 40 },
+  0x47: { name: "Absolute throttle position B", unit: "%", decode: (b) => round((100 / 255) * b[0]) },
+  0x48: { name: "Absolute throttle position C", unit: "%", decode: (b) => round((100 / 255) * b[0]) },
   0x49: { name: "Accelerator pedal D", unit: "%", decode: (b) => round((100 / 255) * b[0]) },
+  0x4a: { name: "Accelerator pedal E", unit: "%", decode: (b) => round((100 / 255) * b[0]) },
+  0x4b: { name: "Accelerator pedal F", unit: "%", decode: (b) => round((100 / 255) * b[0]) },
   0x4c: { name: "Commanded throttle actuator", unit: "%", decode: (b) => round((100 / 255) * b[0]) },
+  0x4d: { name: "Time run with MIL on", unit: "min", decode: (b) => 256 * b[0] + b[1] },
+  0x4e: { name: "Time since codes cleared", unit: "min", decode: (b) => 256 * b[0] + b[1] },
+  0x51: { name: "Fuel type", unit: "", decode: (b) => b[0] },
+  0x52: { name: "Ethanol fuel", unit: "%", decode: (b) => round((100 / 255) * b[0]) },
+  0x5a: { name: "Relative accelerator pedal", unit: "%", decode: (b) => round((100 / 255) * b[0]) },
+  0x5b: { name: "Hybrid battery remaining", unit: "%", decode: (b) => round((100 / 255) * b[0]) },
   0x5c: { name: "Engine oil temperature", unit: "°C", decode: (b) => b[0] - 40 },
+  0x5d: { name: "Fuel injection timing", unit: "°", decode: (b) => round((256 * b[0] + b[1]) / 128 - 210, 2) },
   0x5e: { name: "Engine fuel rate", unit: "L/h", decode: (b) => round((256 * b[0] + b[1]) / 20) },
+  0x61: { name: "Driver demand torque", unit: "%", decode: (b) => b[0] - 125 },
+  0x62: { name: "Actual engine torque", unit: "%", decode: (b) => b[0] - 125 },
+  0x63: { name: "Engine reference torque", unit: "Nm", decode: (b) => 256 * b[0] + b[1] },
+  0xa6: { name: "Odometer", unit: "km", decode: (b) => round((b[0] * 16777216 + b[1] * 65536 + b[2] * 256 + b[3]) / 10, 1) },
 };
+
+function signed16(a, b) {
+  const value = 256 * a + b;
+  return value > 32767 ? value - 65536 : value;
+}
 
 function round(value, digits = 1) {
   const factor = 10 ** digits;
@@ -212,7 +246,29 @@ function extractVin(parsed) {
 function decodePid(pid, bytes) {
   const info = PID_INFO[pid] || { name: `PID ${hexPid(pid)}`, unit: "" };
   let value = null;
-  if (info.decode && bytes.length) {
+  let name = info.name;
+  let unit = info.unit || "";
+  if (pid >= 0x14 && pid <= 0x1b && bytes.length >= 2) {
+    name = `Oxygen sensor ${pid - 0x13}`;
+    value = {
+      voltage: round(bytes[0] / 200, 3),
+      trim: bytes[1] === 0xff ? null : round((100 / 128) * bytes[1] - 100),
+    };
+    unit = "V";
+  } else if (pid >= 0x24 && pid <= 0x2b && bytes.length >= 4) {
+    name = `Oxygen sensor ${pid - 0x23} lambda`;
+    value = {
+      lambda: round((2 / 65536) * (256 * bytes[0] + bytes[1]), 3),
+      voltage: round((8 / 65536) * (256 * bytes[2] + bytes[3]), 3),
+    };
+  } else if (pid >= 0x34 && pid <= 0x3b && bytes.length >= 4) {
+    name = `Oxygen sensor ${pid - 0x33} current`;
+    value = {
+      lambda: round((2 / 65536) * (256 * bytes[0] + bytes[1]), 3),
+      current: round((256 * bytes[2] + bytes[3]) / 256 - 128, 3),
+    };
+    unit = "mA";
+  } else if (info.decode && bytes.length) {
     try {
       value = info.decode(bytes);
     } catch {
@@ -221,11 +277,41 @@ function decodePid(pid, bytes) {
   }
   return {
     pid: hexPid(pid),
-    name: info.name,
+    name,
     value,
-    unit: info.unit || "",
+    unit,
     raw: bytes.map((b) => b.toString(16).toUpperCase().padStart(2, "0")).join(" "),
   };
+}
+
+function asciiFromBytes(bytes) {
+  return (bytes || [])
+    .filter((b) => b >= 32 && b < 127)
+    .map((b) => String.fromCharCode(b))
+    .join("")
+    .trim();
+}
+
+function hexFromBytes(bytes) {
+  return (bytes || []).map((b) => b.toString(16).toUpperCase().padStart(2, "0")).join("");
+}
+
+function chunkAscii(bytes, size) {
+  const out = [];
+  for (let i = 0; i < bytes.length; i += size) {
+    const text = asciiFromBytes(bytes.slice(i, i + size));
+    if (text) out.push(text);
+  }
+  return out;
+}
+
+function chunkHex(bytes, size) {
+  const out = [];
+  for (let i = 0; i < bytes.length; i += size) {
+    const text = hexFromBytes(bytes.slice(i, i + size));
+    if (text && !/^0+$/.test(text)) out.push(text);
+  }
+  return out;
 }
 
 function decodeDtcs(bytes, mode) {
@@ -248,6 +334,7 @@ class ElmBle {
     this.notifyChar = null;
     this.buffer = "";
     this.pending = null;
+    this.log = [];
   }
 
   async connect(showAll = false) {
@@ -283,6 +370,8 @@ class ElmBle {
     await this.command("ATS0");
     await this.command("ATH1");
     await this.command("ATCAF1");
+    try { await this.command("ATAL"); } catch { /* adapter may ignore long messages */ }
+    try { await this.command("ATSTFF"); } catch { /* keep default timeout */ }
     await this.command("ATSP0");
     await this.command("0100", 8000);
     return this.device.name || "vLinker MC+";
@@ -307,7 +396,9 @@ class ElmBle {
     for (let i = 0; i < payload.length; i += 20) {
       await this.writeChar.writeValue(payload.slice(i, i + 20));
     }
-    return reply;
+    const text = await reply;
+    this.log.push({ cmd, reply: text.replace(/\r/g, "\\r") });
+    return text;
   }
 
   disconnect() {
@@ -342,14 +433,14 @@ async function readPid(elm, mode, pid) {
 
 async function discoverSupported(elm, onProgress) {
   let engineSeen = false;
-  for (let attempt = 0; attempt < 8; attempt += 1) {
+  for (let attempt = 0; attempt < 12; attempt += 1) {
     const raw = await elm.command("0100", 8000);
     const parsed = parseElmPayload(raw);
     const ecus = Object.keys(parsed.messages || {});
     engineSeen = ecus.includes("7E8") || ecus.includes("18DAF110");
     if (engineSeen) break;
-    onProgress?.(`Waiting for engine computer (${attempt + 1}/8)`, 10);
-    await new Promise((resolve) => setTimeout(resolve, 1500));
+    onProgress?.(`Waiting for engine computer (${attempt + 1}/12)`, 10);
+    await new Promise((resolve) => setTimeout(resolve, 2000));
   }
 
   const supported = new Set();
@@ -371,61 +462,186 @@ async function discoverSupported(elm, onProgress) {
   return { supported: [...supported].sort((a, b) => a - b), engineSeen, ecuIds: [...ecuIds] };
 }
 
+async function safeCommand(elm, cmd, timeoutMs = 4000) {
+  try {
+    return await elm.command(cmd, timeoutMs);
+  } catch (error) {
+    return `ERROR ${error.message || error}`;
+  }
+}
+
+function decodePidFromParsed(parsed, pid) {
+  const readings = [];
+  for (const entry of ecuEntries(parsed)) {
+    const bytes = stripModePid(entry.bytes, 1, pid);
+    if (!bytes.length) continue;
+    const decoded = decodePid(pid, bytes);
+    decoded.ecu = entry.ecu;
+    readings.push(decoded);
+  }
+  return readings;
+}
+
+async function readVehicleInfo(elm, report) {
+  const info = {
+    supported: [],
+    vin: "",
+    calibrationIds: [],
+    cvn: [],
+    ecuNames: [],
+    performanceTracking: [],
+    raw: {},
+  };
+  report("Reading vehicle information", 22);
+  const supportRaw = await safeCommand(elm, "0900", 6000);
+  info.raw["0900"] = supportRaw;
+  const supportParsed = parseElmPayload(supportRaw);
+  for (const entry of ecuEntries(supportParsed)) {
+    const bytes = stripModePid(entry.bytes, 9, 0x00);
+    if (bytes.length >= 4) {
+      parseSupported(0x00, bytes).forEach((pid) => {
+        if (!info.supported.includes(pid)) info.supported.push(pid);
+      });
+    }
+  }
+
+  const wanted = info.supported.length ? info.supported : [0x02, 0x04, 0x06, 0x08, 0x0a];
+  for (const pid of wanted) {
+    if (pid === 0x00 || pid % 0x20 === 0) continue;
+    const cmd = `09${hexPid(pid)}`;
+    const raw = await safeCommand(elm, cmd, 7000);
+    info.raw[cmd] = raw;
+    const parsed = parseElmPayload(raw);
+    const engine = pickEngineEntry(parsed, 9, pid);
+    if (pid === 0x02) info.vin = extractVin(parsed);
+    if (pid === 0x04) info.calibrationIds = chunkAscii(engine.bytes, 16);
+    if (pid === 0x06) info.cvn = chunkHex(engine.bytes, 4);
+    if (pid === 0x0a) {
+      const name = asciiFromBytes(engine.bytes);
+      if (name) info.ecuNames.push(name);
+    }
+    if (pid === 0x08 || pid === 0x0b) {
+      info.performanceTracking.push({ pid: hexPid(pid), raw: hexFromBytes(engine.bytes), ecu: engine.ecu });
+    }
+  }
+  return info;
+}
+
+async function readFreezeFrame(elm, report) {
+  report("Reading freeze frame", 36);
+  const frame = { dtc: null, supportedPids: [], pids: [] };
+  const dtcRaw = await safeCommand(elm, "020200", 5000);
+  const dtcParsed = parseElmPayload(dtcRaw);
+  const dtcEntry = pickEngineEntry(dtcParsed, 2, 0x02);
+  if (dtcEntry.bytes.length >= 2 && (dtcEntry.bytes[0] || dtcEntry.bytes[1])) {
+    frame.dtc = decodeDtc(dtcEntry.bytes[0], dtcEntry.bytes[1]);
+  }
+  if (!frame.dtc) return frame;
+
+  for (const base of [0x00, 0x20, 0x40, 0x60]) {
+    const raw = await safeCommand(elm, `02${hexPid(base)}00`, 5000);
+    const parsed = parseElmPayload(raw);
+    const bytes = pickEngineEntry(parsed, 2, base).bytes;
+    if (bytes.length < 4) break;
+    const next = parseSupported(base, bytes);
+    next.filter((pid) => pid % 0x20 !== 0 && pid !== 0x02).forEach((pid) => frame.supportedPids.push(pid));
+    if (!next.includes(base + 0x20)) break;
+  }
+
+  for (const pid of frame.supportedPids) {
+    const raw = await safeCommand(elm, `02${hexPid(pid)}00`, 4000);
+    const parsed = parseElmPayload(raw);
+    const bytes = pickEngineEntry(parsed, 2, pid).bytes;
+    if (bytes.length) frame.pids.push(decodePid(pid, bytes));
+  }
+  frame.supportedPids = frame.supportedPids.map(hexPid);
+  return frame;
+}
+
+async function readMode06(elm, report) {
+  report("Reading on-board test results", 78);
+  const results = [];
+  const supported = [];
+  for (const base of [0x00, 0x20, 0x40, 0x60, 0x80, 0xa0]) {
+    const raw = await safeCommand(elm, `06${hexPid(base)}`, 5000);
+    const parsed = parseElmPayload(raw);
+    if (parsed.error) break;
+    let more = false;
+    for (const entry of ecuEntries(parsed)) {
+      let bytes = entry.bytes.slice();
+      if (bytes[0] === 0x46) bytes = bytes.slice(1);
+      if (bytes[0] === base) bytes = bytes.slice(1);
+      if (bytes.length < 4) continue;
+      const next = parseSupported(base, bytes);
+      next.filter((id) => id % 0x20 !== 0).forEach((id) => {
+        if (!supported.includes(id)) supported.push(id);
+      });
+      if (next.includes(base + 0x20)) more = true;
+    }
+    if (!more) break;
+  }
+
+  for (const mid of supported) {
+    const raw = await safeCommand(elm, `06${hexPid(mid)}`, 5000);
+    const parsed = parseElmPayload(raw);
+    results.push({
+      mid: hexPid(mid),
+      raw: raw.replace(/\r/g, "\\r"),
+      ecus: ecuEntries(parsed).map((entry) => ({ ecu: entry.ecu, raw: hexFromBytes(entry.bytes) })),
+    });
+  }
+  return { supported: supported.map(hexPid), results };
+}
+
 async function fullScan(elm, vehicleId, onProgress) {
   const vehicle = VEHICLES[vehicleId];
   const started = new Date().toISOString();
   const report = (text, pct) => onProgress?.(text, pct);
+  elm.log = [];
 
-  report("Reading adapter", 5);
-  const voltageRaw = await elm.command("ATRV");
-  const protocolRaw = await elm.command("ATDP");
+  report("Reading adapter", 4);
+  const idRaw = await safeCommand(elm, "ATI");
+  const voltageRaw = await safeCommand(elm, "ATRV");
+  const protocolRaw = await safeCommand(elm, "ATDP");
+  const protocolNumberRaw = await safeCommand(elm, "ATDPN");
   const voltageMatch = voltageRaw.match(/([0-9]+(?:\.[0-9]+)?)\s*V/i);
 
-  report("Reading supported sensors", 12);
+  report("Reading supported sensors", 10);
   const discovery = await discoverSupported(elm, report);
   const supported = discovery.supported;
+  const vehicleInfo = await readVehicleInfo(elm, report);
 
-  report("Reading VIN", 20);
-  let vin = "";
-  try {
-    const vinRaw = await elm.command("0902", 6000);
-    vin = extractVin(parseElmPayload(vinRaw));
-  } catch {
-    vin = "";
-  }
-
-  report("Reading fault codes", 28);
+  report("Reading fault codes", 30);
   const stored = await readAllDtcs(elm, 0x03);
   const pending = await readAllDtcs(elm, 0x07);
   const permanent = await readAllDtcs(elm, 0x0a);
-
-  report("Reading freeze frame", 36);
-  const freeze = await readPid(elm, 2, 0x02);
-  const freezeDtc =
-    freeze.bytes && freeze.bytes.length >= 2 && (freeze.bytes[0] || freeze.bytes[1])
-      ? decodeDtc(freeze.bytes[0], freeze.bytes[1])
-      : null;
+  const freezeFrame = await readFreezeFrame(elm, report);
 
   report("Reading readiness", 42);
   const ready = await readPid(elm, 1, 0x01);
   const readiness = decodeReadiness(ready.bytes) || { mil: false, dtcCount: 0, monitors: [] };
   if (ready.ecu) readiness.ecu = ready.ecu;
+  const cycle = await readPid(elm, 1, 0x41);
+  const driveCycle = decodeReadiness(cycle.bytes);
 
   const pids = [];
   for (let i = 0; i < supported.length; i += 1) {
     const pid = supported[i];
-    report(`Reading sensor ${hexPid(pid)}`, 45 + Math.round((i / Math.max(supported.length, 1)) * 50));
+    report(`Reading sensor ${hexPid(pid)}`, 45 + Math.round((i / Math.max(supported.length, 1)) * 30));
     try {
-      const result = await readPid(elm, 1, pid);
-      if (!result.error && result.bytes) {
-        const decoded = decodePid(pid, result.bytes);
-        decoded.ecu = result.ecu || "";
-        pids.push(decoded);
+      const raw = await elm.command(`01${hexPid(pid)}`, 4000);
+      const parsed = parseElmPayload(raw);
+      const readings = decodePidFromParsed(parsed, pid);
+      if (readings.length) {
+        const preferred = readings.find((item) => item.ecu === "7E8" || item.ecu === "18DAF110") || readings[0];
+        pids.push({ ...preferred, readings });
       }
     } catch {
       pids.push({ pid: hexPid(pid), name: PID_INFO[pid]?.name || `PID ${hexPid(pid)}`, value: null, unit: "", raw: "" });
     }
   }
+
+  const mode06 = await readMode06(elm, report);
 
   report("Scan complete", 100);
   return {
@@ -435,17 +651,23 @@ async function fullScan(elm, vehicleId, onProgress) {
     vehicle,
     adapter: {
       name: elm.device?.name || "vLinker MC+",
+      identity: idRaw.replace(/[>\r\n]/g, "").trim(),
       voltage: voltageMatch ? Number(voltageMatch[1]) : voltageRaw.replace(/[>\r\n]/g, "").trim(),
       protocol: protocolRaw.replace(/[>\r\n]/g, "").trim(),
+      protocolNumber: protocolNumberRaw.replace(/[>\r\n]/g, "").trim(),
       engineComputer: discovery.engineSeen ? "found" : "not found",
       ecus: discovery.ecuIds,
     },
-    vin,
+    vin: vehicleInfo.vin,
+    vehicleInfo,
     dtcs: { stored, pending, permanent },
-    freezeFrame: { dtc: freezeDtc },
+    freezeFrame,
     readiness,
+    driveCycle,
     supportedPids: supported.map(hexPid),
     pids,
+    mode06,
+    rawLog: elm.log,
   };
 }
 

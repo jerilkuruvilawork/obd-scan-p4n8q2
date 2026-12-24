@@ -29,6 +29,7 @@ function formatValue(pid) {
   if (pid.value === null || pid.value === undefined || pid.value === "") {
     return pid.raw || "—";
   }
+  if (typeof pid.value === "object") return JSON.stringify(pid.value);
   return `${pid.value}${pid.unit ? ` ${pid.unit}` : ""}`;
 }
 
@@ -44,13 +45,18 @@ function showScan(scan) {
     ["Car", `${scan.vehicle.name} · ${scan.vehicle.reg}`],
     ["Time", new Date(scan.finishedAt).toLocaleString("en-GB")],
     ["VIN", scan.vin || "Not read"],
+    ["Calibration", (scan.vehicleInfo?.calibrationIds || []).join(", ") || "—"],
+    ["ECU name", (scan.vehicleInfo?.ecuNames || []).join(", ") || "—"],
     ["Adapter", scan.adapter.name],
     ["Voltage", scan.adapter.voltage ? `${scan.adapter.voltage} V` : "—"],
     ["Protocol", scan.adapter.protocol || "—"],
     ["Engine computer", scan.adapter.engineComputer || "—"],
+    ["ECUs", (scan.adapter.ecus || []).join(", ") || "—"],
     ["MIL", scan.readiness?.mil ? "On" : "Off"],
     ["Fault codes", codes.length ? codes.join(", ") : "None"],
+    ["Freeze frame", scan.freezeFrame?.dtc || "None"],
     ["Sensors", String(scan.pids.length)],
+    ["Mode 06 tests", String(scan.mode06?.results?.length || 0)],
   ];
   summaryEl.innerHTML = rows.map(([key, value]) => `<dt>${key}</dt><dd>${value}</dd>`).join("");
   pidRows.innerHTML = scan.pids
