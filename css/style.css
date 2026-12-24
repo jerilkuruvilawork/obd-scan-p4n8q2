@@ -131,11 +131,16 @@ th, td {
 details { margin-top: 1rem; }
 
 .live-state {
-  margin: 0.2rem 0 0.8rem;
+  margin: 0.2rem 0 0.2rem;
   font-size: 1.4rem;
   font-weight: 700;
   text-transform: capitalize;
 }
+
+.live-state.accelerating { color: var(--accent); }
+.live-state.braking { color: var(--bad); }
+.live-state.cruising { color: var(--ok); }
+.live-state.scanning { color: var(--accent); }
 
 .live-grid {
   display: grid;

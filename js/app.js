@@ -15,12 +15,19 @@ const summaryEl = document.getElementById("summary");
 const pidRows = document.getElementById("pidRows");
 const liveEl = document.getElementById("live");
 const liveState = document.getElementById("liveState");
+const liveStep = document.getElementById("liveStep");
 const liveSpeed = document.getElementById("liveSpeed");
 const liveAccel = document.getElementById("liveAccel");
 const liveRpm = document.getElementById("liveRpm");
+const liveCoolant = document.getElementById("liveCoolant");
 const livePedal = document.getElementById("livePedal");
 const liveThrottle = document.getElementById("liveThrottle");
 const liveLoad = document.getElementById("liveLoad");
+const liveIat = document.getElementById("liveIat");
+const liveMaf = document.getElementById("liveMaf");
+const liveFuel = document.getElementById("liveFuel");
+const liveVoltage = document.getElementById("liveVoltage");
+const liveFaults = document.getElementById("liveFaults");
 const liveMeta = document.getElementById("liveMeta");
 
 const elm = new ObdCollector.ElmBle();
@@ -51,17 +58,62 @@ function showValue(value, unit) {
   return value === null || value === undefined ? "—" : `${value}${unit}`;
 }
 
-function showLive(sample, stats) {
+function openDashboard(state, step) {
   liveEl.hidden = false;
-  liveState.textContent = sample.state;
+  liveState.textContent = state;
+  liveState.className = `live-state ${state}`;
+  liveStep.textContent = step;
+}
+
+function setDash(el, value, unit) {
+  if (value === null || value === undefined || value === "") return;
+  el.textContent = `${value}${unit}`;
+}
+
+function showLive(sample, stats) {
+  openDashboard(sample.state, "Drive log running");
   liveSpeed.textContent = sample.speedMph === null ? "—" : `${sample.speedMph} mph`;
   liveAccel.textContent = sample.accelMs2 === null ? "—" : `${sample.accelMs2} m/s²`;
-  liveRpm.textContent = showValue(sample.rpm, "");
-  livePedal.textContent = showValue(sample.pedalPct, "%");
-  liveThrottle.textContent = showValue(sample.throttlePct, "%");
-  liveLoad.textContent = showValue(sample.loadPct, "%");
+  setDash(liveRpm, sample.rpm, "");
+  setDash(liveCoolant, sample.coolantC, " °C");
+  setDash(livePedal, sample.pedalPct, "%");
+  setDash(liveThrottle, sample.throttlePct, "%");
+  setDash(liveLoad, sample.loadPct, "%");
+  setDash(liveIat, sample.intakeC, " °C");
+  setDash(liveMaf, sample.mafGs, " g/s");
+  setDash(liveFuel, sample.fuelPct, "%");
+  setDash(liveVoltage, sample.voltage, " V");
   const seconds = Math.round((stats.elapsedMs || 0) / 1000);
   liveMeta.textContent = `${stats.samples} samples · ${seconds}s · peak accel ${stats.peakAccel} m/s² · peak brake ${stats.peakBrake} m/s²`;
+}
+
+function showScanLive(event) {
+  openDashboard("scanning", event.text || liveStep.textContent);
+  if (event.kind === "status") {
+    liveMeta.textContent = `${event.pct || 0}% · ${event.text}`;
+    return;
+  }
+  if (event.kind === "value") {
+    if (event.key === "voltage") setDash(liveVoltage, event.value, " V");
+    if (event.key === "faults") liveFaults.textContent = event.value;
+    if (event.key === "mil") liveFaults.textContent = event.value === "On" ? "Engine light on" : liveFaults.textContent;
+    if (event.key === "vin") liveMeta.textContent = `VIN ${event.value}`;
+    return;
+  }
+  if (event.kind !== "pid") return;
+  const pid = event.pid;
+  const value = event.value;
+  if (pid === "0D" && typeof value === "number") liveSpeed.textContent = `${Math.round(value / 1.609344)} mph`;
+  if (pid === "0C") setDash(liveRpm, value, "");
+  if (pid === "05") setDash(liveCoolant, value, " °C");
+  if (pid === "49") setDash(livePedal, value, "%");
+  if (pid === "11") setDash(liveThrottle, value, "%");
+  if (pid === "04") setDash(liveLoad, value, "%");
+  if (pid === "0F") setDash(liveIat, value, " °C");
+  if (pid === "10") setDash(liveMaf, value, " g/s");
+  if (pid === "2F") setDash(liveFuel, value, "%");
+  if (pid === "42") setDash(liveVoltage, value, " V");
+  liveMeta.textContent = `${event.name}: ${formatValue(event)}`;
 }
 
 function showScan(scan) {
@@ -166,8 +218,11 @@ scanBtn.addEventListener("click", async () => {
   connectBtn.disabled = true;
   monitorBtn.disabled = true;
   try {
-    const scan = await ObdCollector.fullScan(elm, vehicleEl.value, setProgress);
+    openDashboard("scanning", "Full scan started");
+    liveFaults.textContent = "Checking";
+    const scan = await ObdCollector.fullScan(elm, vehicleEl.value, setProgress, showScanLive);
     showScan(scan);
+    openDashboard("scanning", "Full scan complete");
     setStatus("Full scan saved on this page. Tap Save scan file.", "ok");
   } catch (error) {
     setStatus(error.message || String(error), "bad");
@@ -184,7 +239,7 @@ monitorBtn.addEventListener("click", async () => {
   scanBtn.disabled = true;
   connectBtn.disabled = true;
   stopBtn.disabled = false;
-  liveEl.hidden = false;
+  openDashboard("waiting", "Drive log started");
   await keepAwake();
   setStatus("Drive log running. A passenger should watch the phone.", "ok");
   try {
@@ -211,6 +266,10 @@ stopBtn.addEventListener("click", () => {
 
 demoBtn.addEventListener("click", () => {
   const scan = ObdCollector.demoScan(vehicleEl.value);
+  openDashboard("scanning", "Demo scan");
+  scan.pids.forEach((pid) => showScanLive({ kind: "pid", pid: pid.pid, name: pid.name, value: pid.value, unit: pid.unit }));
+  showScanLive({ kind: "value", key: "faults", value: "None" });
+  showScanLive({ kind: "value", key: "voltage", value: scan.adapter.voltage });
   showScan(scan);
   setProgress("Demo scan complete", 100);
   setStatus("Demo scan ready. This is sample data, not from the car.", "ok");

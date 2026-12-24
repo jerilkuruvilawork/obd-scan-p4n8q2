@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#1b2430">
   <meta name="robots" content="noindex, nofollow">
   <title>OBD-II collector</title>
-  <link rel="stylesheet" href="css/style.css?v=5">
+  <link rel="stylesheet" href="css/style.css?v=6">
 </head>
 <body>
   <main>
@@ -47,17 +47,24 @@
     </section>
 
     <section id="live" class="panel" hidden>
-      <h2>Drive log</h2>
+      <h2>Live dashboard</h2>
       <p id="liveState" class="live-state">Waiting</p>
+      <p id="liveStep" class="muted">Ready</p>
       <dl class="live-grid">
         <div><dt>Speed</dt><dd id="liveSpeed">—</dd></div>
         <div><dt>Acceleration</dt><dd id="liveAccel">—</dd></div>
         <div><dt>RPM</dt><dd id="liveRpm">—</dd></div>
+        <div><dt>Coolant</dt><dd id="liveCoolant">—</dd></div>
         <div><dt>Pedal</dt><dd id="livePedal">—</dd></div>
         <div><dt>Throttle</dt><dd id="liveThrottle">—</dd></div>
         <div><dt>Load</dt><dd id="liveLoad">—</dd></div>
+        <div><dt>Intake air</dt><dd id="liveIat">—</dd></div>
+        <div><dt>MAF</dt><dd id="liveMaf">—</dd></div>
+        <div><dt>Fuel</dt><dd id="liveFuel">—</dd></div>
+        <div><dt>Voltage</dt><dd id="liveVoltage">—</dd></div>
+        <div><dt>Faults</dt><dd id="liveFaults">—</dd></div>
       </dl>
-      <p id="liveMeta" class="muted">0 samples</p>
+      <p id="liveMeta" class="muted">Waiting for the first reading</p>
     </section>
 
     <section id="result" class="panel" hidden>
@@ -79,7 +86,7 @@
       </details>
     </section>
   </main>
-  <script src="js/obd.js?v=5"></script>
-  <script src="js/app.js?v=5"></script>
+  <script src="js/obd.js?v=6"></script>
+  <script src="js/app.js?v=6"></script>
 </body>
 </html>

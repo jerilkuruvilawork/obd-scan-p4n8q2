@@ -644,10 +644,13 @@ async function readMode06(elm, report) {
   return { supported: supported.map(hexPid), results };
 }
 
-async function fullScan(elm, vehicleId, onProgress) {
+async function fullScan(elm, vehicleId, onProgress, onLive) {
   const vehicle = VEHICLES[vehicleId];
   const started = new Date().toISOString();
-  const report = (text, pct) => onProgress?.(text, pct);
+  const report = (text, pct) => {
+    onProgress?.(text, pct);
+    onLive?.({ kind: "status", text, pct });
+  };
   elm.log = [];
 
   report("Reading adapter", 4);
@@ -656,22 +659,27 @@ async function fullScan(elm, vehicleId, onProgress) {
   const protocolRaw = await safeCommand(elm, "ATDP");
   const protocolNumberRaw = await safeCommand(elm, "ATDPN");
   const voltageMatch = voltageRaw.match(/([0-9]+(?:\.[0-9]+)?)\s*V/i);
+  if (voltageMatch) onLive?.({ kind: "value", key: "voltage", value: Number(voltageMatch[1]), unit: "V" });
 
   report("Reading supported sensors", 10);
   const discovery = await discoverSupported(elm, report);
   const supported = discovery.supported;
   const vehicleInfo = await readVehicleInfo(elm, report);
+  if (vehicleInfo.vin) onLive?.({ kind: "value", key: "vin", value: vehicleInfo.vin, unit: "" });
 
   report("Reading fault codes", 30);
   const stored = await readAllDtcs(elm, 0x03);
   const pending = await readAllDtcs(elm, 0x07);
   const permanent = await readAllDtcs(elm, 0x0a);
+  const faultCount = stored.length + pending.length + permanent.length;
+  onLive?.({ kind: "value", key: "faults", value: faultCount ? `${faultCount} code${faultCount === 1 ? "" : "s"}` : "None", unit: "" });
   const freezeFrame = await readFreezeFrame(elm, report);
 
   report("Reading readiness", 42);
   const ready = await readPid(elm, 1, 0x01);
   const readiness = decodeReadiness(ready.bytes) || { mil: false, dtcCount: 0, monitors: [] };
   if (ready.ecu) readiness.ecu = ready.ecu;
+  onLive?.({ kind: "value", key: "mil", value: readiness.mil ? "On" : "Off", unit: "" });
   const cycle = await readPid(elm, 1, 0x41);
   const driveCycle = decodeReadiness(cycle.bytes);
 
@@ -686,6 +694,7 @@ async function fullScan(elm, vehicleId, onProgress) {
       if (readings.length) {
         const preferred = readings.find((item) => item.ecu === "7E8" || item.ecu === "18DAF110") || readings[0];
         pids.push({ ...preferred, readings });
+        onLive?.({ kind: "pid", pid: preferred.pid, name: preferred.name, value: preferred.value, unit: preferred.unit });
       }
     } catch {
       pids.push({ pid: hexPid(pid), name: PID_INFO[pid]?.name || `PID ${hexPid(pid)}`, value: null, unit: "", raw: "" });
@@ -818,15 +827,12 @@ async function liveMonitor(elm, vehicleId, onSample, shouldStop) {
           /* keep the rest of the cycle */
         }
       }
-      if (cycle % 8 === 0) {
-        for (const pid of [0x05, 0x42]) {
-          try {
-            const reading = await readLivePid(elm, pid);
-            if (reading && typeof reading.value === "number") values[pid] = reading.value;
-          } catch {
-            /* optional */
-          }
-        }
+      const extras = [0x05, 0x0f, 0x10, 0x2f, 0x42];
+      try {
+        const reading = await readLivePid(elm, extras[cycle % extras.length]);
+        if (reading && typeof reading.value === "number") values[extras[cycle % extras.length]] = reading.value;
+      } catch {
+        /* optional */
       }
       const speedKmh = values[0x0d];
       let accelMs2 = null;
@@ -848,12 +854,23 @@ async function liveMonitor(elm, vehicleId, onSample, shouldStop) {
         pedalPct: values[0x49] ?? null,
         loadPct: values[0x04] ?? null,
         coolantC: values[0x05] ?? previous?.coolantC ?? null,
+        intakeC: values[0x0f] ?? previous?.intakeC ?? null,
+        mafGs: values[0x10] ?? previous?.mafGs ?? null,
+        fuelPct: values[0x2f] ?? previous?.fuelPct ?? null,
         voltage: values[0x42] ?? previous?.voltage ?? null,
         accelMs2,
         state: typeof speedKmh === "number" ? driveState(speedKmh, accelMs2 ?? 0, values[0x49], values[0x11]) : "waiting",
       };
       samples.push(sample);
-      previous = { at, speedKmh, coolantC: sample.coolantC, voltage: sample.voltage };
+      previous = {
+        at,
+        speedKmh,
+        coolantC: sample.coolantC,
+        intakeC: sample.intakeC,
+        mafGs: sample.mafGs,
+        fuelPct: sample.fuelPct,
+        voltage: sample.voltage,
+      };
       onSample?.(sample, {
         samples: samples.length,
         peakAccel,
@@ -910,6 +927,9 @@ function demoDriveLog(vehicleId) {
       pedalPct,
       loadPct: i < 8 ? 55 : 22,
       coolantC: 78,
+      intakeC: 18,
+      mafGs: speedKmh === 0 ? 3.4 : 8 + speedKmh / 4,
+      fuelPct: 38,
       voltage: 14.1,
       accelMs2,
       state: driveState(speedKmh, accelMs2 ?? 0, pedalPct, pedalPct + 4),
